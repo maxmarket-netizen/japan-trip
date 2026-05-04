@@ -28,9 +28,7 @@
   body { padding-bottom: env(safe-area-inset-bottom); }
   button, .tap { min-height: 44px; }
   input, select { min-height: 44px; }
-  /* 스크롤바 정리 */
   ::-webkit-scrollbar { width: 0; height: 0; }
-  /* 체크박스 커스텀 */
   .chk {
     appearance: none; -webkit-appearance: none;
     width: 22px; height: 22px; border-radius: 6px;
@@ -40,7 +38,6 @@
   }
   .chk:checked { background: #7DB9E8; border-color: #7DB9E8; }
   .chk:checked::after { content: '✓'; color: #0B1A2E; font-weight: 900; font-size: 14px; line-height: 1; }
-  /* 라이트모드 오버라이드 */
   body.light { background: #F4F7FB !important; color: #0B1A2E !important; }
   body.light .surface { background: #FFFFFF !important; color: #0B1A2E !important; }
   body.light .surface-2 { background: #EAF1F8 !important; color: #0B1A2E !important; }
@@ -48,6 +45,18 @@
   body.light .muted { color: #4A5A70 !important; }
   body.light .tabbar { background: #FFFFFF !important; border-color: #D6E1ED !important; }
   body.light input, body.light select { background: #F4F7FB !important; color: #0B1A2E !important; border-color: #D6E1ED !important; }
+  /* 토스트 */
+  .toast {
+    position: fixed; left: 50%; transform: translateX(-50%);
+    bottom: 90px; background: #7DB9E8; color: #0B1A2E;
+    padding: 10px 18px; border-radius: 999px; font-weight: 600; font-size: 14px;
+    box-shadow: 0 4px 16px rgba(0,0,0,.3); z-index: 100;
+    animation: tslide .3s ease;
+  }
+  @keyframes tslide { from{opacity:0; transform:translate(-50%,10px)} to{opacity:1; transform:translate(-50%,0)} }
+  /* 동기화 인디케이터 */
+  .sync-dot { width: 8px; height: 8px; border-radius: 999px; background: #7DB9E8; animation: pulse 1.2s infinite; }
+  @keyframes pulse { 0%,100%{opacity:.4} 50%{opacity:1} }
 </style>
 </head>
 <body class="bg-navy-900 text-white min-h-screen">
@@ -57,15 +66,18 @@
 
   <!-- 상단 헤더 -->
   <header class="px-4 pt-4 pb-2 flex items-center justify-between">
-    <div>
-      <div class="text-xs muted text-slate-400">🇯🇵 일본 자유여행 매니저</div>
-      <div id="hdrTitle" class="text-lg font-bold">로딩...</div>
+    <div class="min-w-0 flex-1">
+      <div id="hdrSub" class="text-xs muted text-slate-400 truncate">🇯🇵 일본 자유여행 매니저</div>
+      <div id="hdrTitle" class="text-lg font-bold truncate">로딩...</div>
     </div>
-    <button id="themeToggle" class="text-xs px-3 py-2 rounded-lg surface-2 bg-navy-700 muted text-slate-300" title="테마 전환">🌙/☀️</button>
+    <div class="flex items-center gap-2 shrink-0">
+      <span id="syncIndicator" class="sync-dot hidden" title="동기화 중"></span>
+      <button id="themeToggle" class="text-xs px-3 py-2 rounded-lg surface-2 bg-navy-700 muted text-slate-300">🌙/☀️</button>
+    </div>
   </header>
 
-  <!-- 활성 멤버 아바타 영역 -->
-  <section class="px-4 pt-2 pb-3">
+  <!-- 활성 멤버 아바타 영역 (참여 후에만 표시) -->
+  <section id="activeMemberSection" class="px-4 pt-2 pb-3 hidden">
     <div class="text-xs muted text-slate-400 mb-2">현재 사용자 (탭해서 전환)</div>
     <div id="activeMemberRow" class="flex gap-3 overflow-x-auto pb-1"></div>
   </section>
@@ -73,139 +85,318 @@
   <!-- 메인 컨텐츠 영역 -->
   <main id="main" class="flex-1 px-4 pb-28 overflow-y-auto"></main>
 
-  <!-- 하단 탭바 고정 -->
-  <nav class="tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-navy-800 border-t border-navy-700 flex"
+  <!-- 하단 탭바 고정 (참여 후에만 표시) -->
+  <nav id="tabbar" class="tabbar fixed bottom-0 left-1/2 -translate-x-1/2 w-full max-w-[480px] bg-navy-800 border-t border-navy-700 hidden"
        style="padding-bottom: env(safe-area-inset-bottom);">
-    <button data-tab="home"  class="tab-btn flex-1 py-3 flex flex-col items-center text-xs">
-      <span class="text-2xl">🏠</span><span class="mt-0.5">모임</span>
-    </button>
-    <button data-tab="prep"  class="tab-btn flex-1 py-3 flex flex-col items-center text-xs">
-      <span class="text-2xl">✅</span><span class="mt-0.5">준비물</span>
-    </button>
-    <button data-tab="split" class="tab-btn flex-1 py-3 flex flex-col items-center text-xs">
-      <span class="text-2xl">💴</span><span class="mt-0.5">정산</span>
-    </button>
+    <div class="flex">
+      <button data-tab="home"  class="tab-btn flex-1 py-3 flex flex-col items-center text-xs">
+        <span class="text-2xl">🏠</span><span class="mt-0.5">모임</span>
+      </button>
+      <button data-tab="prep"  class="tab-btn flex-1 py-3 flex flex-col items-center text-xs">
+        <span class="text-2xl">✅</span><span class="mt-0.5">준비물</span>
+      </button>
+      <button data-tab="split" class="tab-btn flex-1 py-3 flex flex-col items-center text-xs">
+        <span class="text-2xl">💴</span><span class="mt-0.5">정산</span>
+      </button>
+    </div>
   </nav>
 
 </div>
 
-<script>
+<script type="module">
 /* ============================================================
-   상태 관리 — 단일 객체 state, 변경 시 save() + render()
+   Firebase 초기화 — Firestore 모듈러 SDK
+   ============================================================ */
+import { initializeApp } from "https://www.gstatic.com/firebasejs/10.13.0/firebase-app.js";
+import { getFirestore, doc, setDoc, getDoc, onSnapshot }
+  from "https://www.gstatic.com/firebasejs/10.13.0/firebase-firestore.js";
+
+const firebaseConfig = {
+  apiKey: "AIzaSyCX9Lqp6hP3sTSnsvCB7ZRBad3a9pafSMo",
+  authDomain: "japan-trip-9d1fe.firebaseapp.com",
+  projectId: "japan-trip-9d1fe",
+  storageBucket: "japan-trip-9d1fe.firebasestorage.app",
+  messagingSenderId: "1018598095768",
+  appId: "1:1018598095768:web:fc772c9834f5b3aaaf89ed"
+};
+const fbApp = initializeApp(firebaseConfig);
+const db = getFirestore(fbApp);
+
+/* ============================================================
+   상태 관리
+   - shared: Firestore에 저장 (모든 멤버 공유)
+   - local : 이 기기에만 저장 (활성 멤버, 테마, 탭, 모임 코드)
    ============================================================ */
 
-const STORAGE_KEY = 'jp-trip-manager-v1';
-
-// 멤버 색상 팔레트 (자동 배정)
+const LOCAL_KEY = 'jp-trip-local-v2';
 const PALETTE = ['#7DB9E8','#F4A6A6','#A6E8B5','#F4D27D','#C7A6F4','#F4A6E0','#7DE8DC','#FFB36B'];
-
-// 기본 준비물 템플릿
 const DEFAULT_PREP = ['여권','항공권','eSIM/유심','110V 어댑터','엔화 환전','신용카드','상비약'];
 
-// 빈 상태에서 사용할 기본 state
-function emptyState() {
+// 헷갈리는 글자(0/O, 1/I) 제외한 모임 코드
+function generateCode() {
+  const chars = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i=0; i<6; i++) s += chars[Math.floor(Math.random()*chars.length)];
+  return s;
+}
+function uid() { return Math.random().toString(36).slice(2, 10); }
+
+// 새 모임의 기본 데이터 — 멤버 비어있고, 준비물 템플릿만 들어있음
+function emptyTrip() {
   return {
     tripName: '',
     city: '도쿄',
     startDate: '',
     endDate: '',
-    members: [],         // {id, name, color}
-    activeMemberId: null,
-    prepItems: [],       // {id, name, checks: {memberId: true}}
-    expenses: [],        // {id, title, amount, payerId, splitWith: [memberId]}
-    activeTab: 'home',
-    theme: 'dark',
+    members: [],
+    prepItems: DEFAULT_PREP.map(name => ({ id: uid(), name, checks: {} })),
+    expenses: [],
   };
 }
 
-// 샘플 데이터 — 첫 진입 시 자동 생성
-function sampleState() {
-  const s = emptyState();
-  // 다음 달 중간쯤 임의 날짜
-  const now = new Date();
-  const start = new Date(now.getFullYear(), now.getMonth() + 1, 12);
-  const end   = new Date(now.getFullYear(), now.getMonth() + 1, 16);
-  const fmt = d => d.toISOString().slice(0,10);
-
-  s.tripName = '도쿄 4박5일';
-  s.city = '도쿄';
-  s.startDate = fmt(start);
-  s.endDate   = fmt(end);
-
-  const names = ['민수','지영','현우','수진'];
-  s.members = names.map((n,i) => ({ id: uid(), name: n, color: PALETTE[i % PALETTE.length] }));
-  s.activeMemberId = s.members[0].id;
-
-  // 기본 준비물 7종 — 일부 멤버는 미리 체크해두기
-  s.prepItems = DEFAULT_PREP.map((name, idx) => {
-    const checks = {};
-    if (idx < 3) checks[s.members[0].id] = true;
-    if (idx < 2) checks[s.members[1].id] = true;
-    return { id: uid(), name, checks };
-  });
-
-  // 샘플 지출 3건
-  s.expenses = [
-    { id: uid(), title: '시부야 야키니쿠', amount: 18000, payerId: s.members[0].id, splitWith: s.members.map(m=>m.id) },
-    { id: uid(), title: '스카이트리 입장료', amount: 8800, payerId: s.members[1].id, splitWith: s.members.map(m=>m.id) },
-    { id: uid(), title: '편의점 야식', amount: 2400, payerId: s.members[2].id, splitWith: [s.members[0].id, s.members[2].id, s.members[3].id] },
-  ];
-  return s;
-}
-
-// 고유 ID 생성
-function uid() { return Math.random().toString(36).slice(2, 10); }
-
-// localStorage 로드/세이브
-function load() {
+// 로컬 상태 (이 기기 전용)
+let localState = (() => {
   try {
-    const raw = localStorage.getItem(STORAGE_KEY);
-    if (!raw) return sampleState();
-    const parsed = JSON.parse(raw);
-    return Object.assign(emptyState(), parsed);
-  } catch (e) { return sampleState(); }
-}
-function save() { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); }
+    return Object.assign(
+      { tripCode: null, activeMemberId: null, theme: 'dark', activeTab: 'home' },
+      JSON.parse(localStorage.getItem(LOCAL_KEY) || '{}')
+    );
+  } catch { return { tripCode: null, activeMemberId: null, theme: 'dark', activeTab: 'home' }; }
+})();
+function saveLocal() { localStorage.setItem(LOCAL_KEY, JSON.stringify(localState)); }
 
-let state = load();
+// 공유 상태 (Firestore와 동기화)
+let shared = null;          // null이면 아직 모임 미참여
+let unsubscribe = null;     // onSnapshot 해제 함수
+let writeTimer = null;      // 쓰기 디바운스
+let lastWriteAt = 0;
 
 /* ============================================================
-   렌더링 — 탭별로 분기. 매번 main을 새로 그림.
+   Firestore 입출력 — debounced 쓰기 + onSnapshot 실시간 구독
+   ============================================================ */
+
+// shared 변경 시 호출 — 즉시 렌더 + 디바운스 쓰기
+function commitShared() {
+  render();
+  scheduleWrite();
+}
+function scheduleWrite() {
+  if (!localState.tripCode || !shared) return;
+  showSync(true);
+  clearTimeout(writeTimer);
+  writeTimer = setTimeout(async () => {
+    try {
+      await setDoc(doc(db, 'trips', localState.tripCode), shared);
+      lastWriteAt = Date.now();
+    } catch (e) {
+      console.error('[Firestore write]', e);
+      toast('동기화 실패: ' + e.message);
+    } finally {
+      showSync(false);
+    }
+  }, 350);
+}
+function showSync(on) {
+  document.getElementById('syncIndicator').classList.toggle('hidden', !on);
+}
+
+// 모임 참여 (코드 입력) — 문서 존재 확인 후 onSnapshot 구독
+async function joinTrip(code) {
+  code = (code || '').trim().toUpperCase();
+  if (!code) return;
+  showSync(true);
+  try {
+    const ref = doc(db, 'trips', code);
+    const snap = await getDoc(ref);
+    if (!snap.exists()) {
+      toast('이 코드의 모임을 찾을 수 없어요');
+      return;
+    }
+    localState.tripCode = code;
+    localState.activeMemberId = null; // 다른 모임으로 전환 시 초기화
+    saveLocal();
+    subscribe(code);
+  } catch (e) {
+    toast('참여 실패: ' + e.message);
+  } finally {
+    showSync(false);
+  }
+}
+
+// 새 모임 만들기 — 랜덤 코드 + 빈 모임 데이터로 문서 생성
+async function createTrip(tripName) {
+  showSync(true);
+  try {
+    let code, exists = true, tries = 0;
+    // 코드 충돌 회피 (사실상 거의 안 일어남)
+    while (exists && tries < 5) {
+      code = generateCode();
+      const snap = await getDoc(doc(db, 'trips', code));
+      exists = snap.exists();
+      tries++;
+    }
+    const data = emptyTrip();
+    data.tripName = tripName || '';
+    await setDoc(doc(db, 'trips', code), data);
+    localState.tripCode = code;
+    localState.activeMemberId = null;
+    saveLocal();
+    subscribe(code);
+    toast('모임 생성됨: ' + code);
+  } catch (e) {
+    toast('생성 실패: ' + e.message);
+  } finally {
+    showSync(false);
+  }
+}
+
+// 실시간 구독 시작
+function subscribe(code) {
+  if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+  unsubscribe = onSnapshot(doc(db, 'trips', code), (snap) => {
+    if (!snap.exists()) {
+      // 누가 모임을 삭제한 경우
+      shared = null;
+      localState.tripCode = null;
+      saveLocal();
+      render();
+      toast('모임이 삭제되었습니다');
+      return;
+    }
+    shared = Object.assign(emptyTrip(), snap.data());
+    // 활성 멤버가 사라졌으면 첫 멤버로 보정
+    if (!shared.members.find(m => m.id === localState.activeMemberId)) {
+      localState.activeMemberId = shared.members[0]?.id || null;
+      saveLocal();
+    }
+    render();
+  }, (err) => {
+    console.error('[onSnapshot]', err);
+    toast('구독 오류: ' + err.message);
+  });
+}
+
+// 모임 나가기
+function leaveTrip() {
+  if (unsubscribe) { unsubscribe(); unsubscribe = null; }
+  shared = null;
+  localState.tripCode = null;
+  localState.activeMemberId = null;
+  saveLocal();
+  // URL 쿼리 정리
+  if (history.replaceState) history.replaceState({}, '', location.pathname);
+  render();
+}
+
+/* ============================================================
+   렌더링 — 참여 전이면 join 화면, 후엔 탭별 뷰
    ============================================================ */
 
 function render() {
-  // 헤더 제목
-  document.getElementById('hdrTitle').textContent = state.tripName || '모임을 만들어 주세요';
+  const inTrip = !!shared && !!localState.tripCode;
 
-  // 활성 멤버 아바타 행
+  // 헤더 — 모임 안에서는 코드 표시(탭하면 공유 링크 복사)
+  const sub = document.getElementById('hdrSub');
+  if (inTrip) {
+    sub.innerHTML = `<button id="codeBtn" class="text-xs text-accent">📋 코드: <b>${localState.tripCode}</b> · 공유</button>`;
+  } else {
+    sub.innerHTML = '🇯🇵 일본 자유여행 매니저';
+  }
+  document.getElementById('hdrTitle').textContent =
+    inTrip ? (shared.tripName || '모임을 만들어 주세요') : '모임에 참여하기';
+
+  // 탭바와 멤버 행 표시 토글
+  document.getElementById('tabbar').classList.toggle('hidden', !inTrip);
+  document.getElementById('activeMemberSection').classList.toggle('hidden', !inTrip || shared.members.length === 0);
+
+  if (!inTrip) {
+    document.getElementById('main').innerHTML = viewJoin();
+    bindJoin();
+    return;
+  }
+
+  // 활성 멤버 행
   renderActiveMemberRow();
 
   // 탭 active 표시
   document.querySelectorAll('.tab-btn').forEach(b => {
-    const on = b.dataset.tab === state.activeTab;
+    const on = b.dataset.tab === localState.activeTab;
     b.classList.toggle('text-accent', on);
     b.classList.toggle('text-slate-400', !on);
   });
 
   // 메인 컨텐츠
   const main = document.getElementById('main');
-  if (state.activeTab === 'home')  main.innerHTML = viewHome();
-  if (state.activeTab === 'prep')  main.innerHTML = viewPrep();
-  if (state.activeTab === 'split') main.innerHTML = viewSplit();
+  if (localState.activeTab === 'home')  main.innerHTML = viewHome();
+  if (localState.activeTab === 'prep')  main.innerHTML = viewPrep();
+  if (localState.activeTab === 'split') main.innerHTML = viewSplit();
 
-  // 렌더 후 이벤트 바인딩
   bindMain();
+
+  // 코드 공유 버튼
+  const cb = document.getElementById('codeBtn');
+  if (cb) cb.addEventListener('click', shareCode);
 }
 
-// 상단 활성 멤버 가로 스크롤 행
+/* ============================================================
+   뷰: 모임 참여 / 새로 만들기
+   ============================================================ */
+function viewJoin() {
+  const urlCode = new URLSearchParams(location.search).get('code') || '';
+  return `
+    <div class="space-y-4 pt-4">
+      <div class="surface-2 bg-navy-800 rounded-2xl p-5 text-center">
+        <div class="text-4xl mb-2">🇯🇵</div>
+        <div class="text-lg font-bold mb-1">친구들과 함께 여행 준비</div>
+        <div class="text-xs muted text-slate-400">새 모임을 만들거나, 친구가 보내준 코드로 참여하세요</div>
+      </div>
+
+      <section class="surface-2 bg-navy-800 rounded-2xl p-4 space-y-3">
+        <div class="text-sm font-semibold text-accent">✨ 새 모임 만들기</div>
+        <input id="inpNewTripName" placeholder="모임 이름 (예: 도쿄 4박5일)"
+          class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent" />
+        <button data-act="createTrip" class="w-full py-3 rounded-lg bg-accent text-navy-900 font-bold">새 모임 만들기</button>
+      </section>
+
+      <section class="surface-2 bg-navy-800 rounded-2xl p-4 space-y-3">
+        <div class="text-sm font-semibold text-accent">🔗 기존 모임 참여</div>
+        <input id="inpJoinCode" value="${escapeAttr(urlCode)}" placeholder="모임 코드 (예: ABC123)" maxlength="6"
+          class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent uppercase tracking-widest text-center font-mono text-lg" />
+        <button data-act="joinTrip" class="w-full py-3 rounded-lg bg-navy-700 surface border border-accent text-accent font-bold">참여하기</button>
+      </section>
+
+      <div class="text-center text-xs muted text-slate-500 pt-2">
+        모임 데이터는 클라우드에 저장되고 같은 코드를 가진 친구들과 실시간으로 공유돼요.
+      </div>
+    </div>
+  `;
+}
+function bindJoin() {
+  document.getElementById('main').addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-act]');
+    if (!btn) return;
+    if (btn.dataset.act === 'createTrip') {
+      const name = document.getElementById('inpNewTripName').value.trim();
+      await createTrip(name);
+    }
+    if (btn.dataset.act === 'joinTrip') {
+      const code = document.getElementById('inpJoinCode').value.trim().toUpperCase();
+      if (!code) { toast('코드를 입력해 주세요'); return; }
+      await joinTrip(code);
+    }
+  }, { once: true });
+  // 코드 입력은 자동 대문자화
+  const ji = document.getElementById('inpJoinCode');
+  if (ji) ji.addEventListener('input', () => { ji.value = ji.value.toUpperCase(); });
+}
+
+/* ============================================================
+   상단 활성 멤버 행
+   ============================================================ */
 function renderActiveMemberRow() {
   const row = document.getElementById('activeMemberRow');
-  if (state.members.length === 0) {
-    row.innerHTML = '<div class="text-sm muted text-slate-400 py-3">멤버를 추가하면 여기에 표시됩니다 →</div>';
-    return;
-  }
-  row.innerHTML = state.members.map(m => {
-    const active = m.id === state.activeMemberId;
+  row.innerHTML = shared.members.map(m => {
+    const active = m.id === localState.activeMemberId;
     const ring = active ? 'ring-4 ring-accent scale-105' : 'opacity-60';
     return `
       <button data-act="setActive" data-id="${m.id}"
@@ -225,35 +416,32 @@ function renderActiveMemberRow() {
 function viewHome() {
   return `
     <div class="space-y-4">
-
-      <!-- 데이터 보관 안내 -->
       <div class="surface-2 bg-navy-800 rounded-xl p-3 text-xs muted text-slate-300 flex items-center gap-2">
-        <span>📱</span><span>모든 정보는 <b>이 기기에 저장됨</b> · 멤버를 전환하며 함께 사용하세요</span>
+        <span>☁️</span><span>클라우드에 저장됨 · 같은 코드의 친구들과 실시간 공유</span>
       </div>
 
-      <!-- 모임 정보 카드 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-4 space-y-3">
         <div class="text-sm font-semibold text-accent">모임 정보</div>
 
         <label class="block text-xs muted text-slate-400">모임 이름</label>
-        <input id="inpTripName" value="${escapeAttr(state.tripName)}"
+        <input id="inpTripName" value="${escapeAttr(shared.tripName)}"
           class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent"
           placeholder="예: 도쿄 4박5일" />
 
         <label class="block text-xs muted text-slate-400">도시</label>
         <select id="inpCity" class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent">
-          ${['도쿄','오사카','교토','후쿠오카'].map(c => `<option ${c===state.city?'selected':''}>${c}</option>`).join('')}
+          ${['도쿄','오사카','교토','후쿠오카'].map(c => `<option ${c===shared.city?'selected':''}>${c}</option>`).join('')}
         </select>
 
         <div class="grid grid-cols-2 gap-2">
           <div>
             <label class="block text-xs muted text-slate-400">시작일</label>
-            <input id="inpStart" type="date" value="${state.startDate}"
+            <input id="inpStart" type="date" value="${shared.startDate}"
               class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent" />
           </div>
           <div>
             <label class="block text-xs muted text-slate-400">종료일</label>
-            <input id="inpEnd" type="date" value="${state.endDate}"
+            <input id="inpEnd" type="date" value="${shared.endDate}"
               class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent" />
           </div>
         </div>
@@ -261,17 +449,16 @@ function viewHome() {
         ${tripDurationLabel()}
       </section>
 
-      <!-- 멤버 관리 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-4 space-y-3">
         <div class="flex items-center justify-between">
-          <div class="text-sm font-semibold text-accent">멤버 (${state.members.length}명)</div>
+          <div class="text-sm font-semibold text-accent">멤버 (${shared.members.length}명)</div>
           <span class="text-xs muted text-slate-400">권장 4~8명</span>
         </div>
 
         <div class="space-y-2">
-          ${state.members.length === 0
-            ? `<div class="text-sm muted text-slate-400 text-center py-3">아직 멤버가 없어요. 아래에서 추가해 주세요 ✨</div>`
-            : state.members.map(m => `
+          ${shared.members.length === 0
+            ? `<div class="text-sm muted text-slate-400 text-center py-3">멤버를 추가해서 시작하세요 ✨</div>`
+            : shared.members.map(m => `
               <div class="flex items-center gap-3 bg-navy-700 surface rounded-lg px-3 py-2">
                 <div class="w-8 h-8 rounded-full flex items-center justify-center font-bold text-sm"
                      style="background:${m.color};color:#0B1A2E;">${escapeHtml(m.name.slice(0,1))}</div>
@@ -284,52 +471,41 @@ function viewHome() {
         <div class="flex gap-2 pt-1">
           <input id="inpNewMember" placeholder="새 멤버 이름"
             class="flex-1 bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent" />
-          <button data-act="addMember"
-            class="px-4 rounded-lg bg-accent text-navy-900 font-semibold">추가</button>
+          <button data-act="addMember" class="px-4 rounded-lg bg-accent text-navy-900 font-semibold">추가</button>
         </div>
       </section>
 
-      <!-- 데이터 초기화 -->
-      <section class="text-center pt-2">
-        <button data-act="resetAll" class="text-xs muted text-slate-500 underline">모든 데이터 초기화</button>
+      <section class="surface-2 bg-navy-800 rounded-2xl p-4 space-y-2">
+        <div class="text-sm font-semibold text-accent">모임 관리</div>
+        <button data-act="shareCode" class="w-full py-3 rounded-lg bg-navy-700 surface border border-accent text-accent font-semibold">🔗 친구 초대 링크 복사</button>
+        <button data-act="leaveTrip" class="w-full py-2 rounded-lg text-xs muted text-slate-500 underline">이 기기에서 모임 나가기</button>
       </section>
     </div>
   `;
 }
 
-// 여행 기간 라벨 — 시작/종료일 모두 있으면 며칠인지 보여줌
 function tripDurationLabel() {
-  if (!state.startDate || !state.endDate) return '';
-  const s = new Date(state.startDate), e = new Date(state.endDate);
+  if (!shared.startDate || !shared.endDate) return '';
+  const s = new Date(shared.startDate), e = new Date(shared.endDate);
   const days = Math.round((e - s) / 86400000);
   if (isNaN(days)) return '';
-  const nights = days, daysCount = days + 1;
-  return `<div class="text-xs text-accent">🗓️ ${state.startDate} → ${state.endDate} · ${nights}박 ${daysCount}일</div>`;
+  return `<div class="text-xs text-accent">🗓️ ${shared.startDate} → ${shared.endDate} · ${days}박 ${days+1}일</div>`;
 }
 
 /* ============================================================
    뷰: 준비물
    ============================================================ */
 function viewPrep() {
-  if (state.members.length === 0) {
-    return emptyHint('먼저 모임 탭에서 멤버를 추가해 주세요 👥');
-  }
+  if (shared.members.length === 0) return emptyHint('먼저 모임 탭에서 멤버를 추가해 주세요 👥');
 
-  // 진행률 — 전체 (항목수 × 멤버수) 중 체크된 비율
-  const total = state.prepItems.length * state.members.length;
+  const total = shared.prepItems.length * shared.members.length;
   let done = 0;
-  state.prepItems.forEach(it => {
-    state.members.forEach(m => { if (it.checks[m.id]) done++; });
-  });
+  shared.prepItems.forEach(it => shared.members.forEach(m => { if (it.checks[m.id]) done++; }));
   const pct = total === 0 ? 0 : Math.round(done / total * 100);
-
-  // 활성 멤버 정보
-  const me = state.members.find(m => m.id === state.activeMemberId);
+  const me = shared.members.find(m => m.id === localState.activeMemberId);
 
   return `
     <div class="space-y-4">
-
-      <!-- 진행률 바 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-4">
         <div class="flex items-center justify-between mb-2">
           <div class="text-sm font-semibold text-accent">전체 진행률</div>
@@ -338,29 +514,25 @@ function viewPrep() {
         <div class="w-full h-2 bg-navy-700 rounded-full overflow-hidden">
           <div class="h-full bg-accent transition-all" style="width:${pct}%"></div>
         </div>
-        <div class="text-xs muted text-slate-400 mt-2">${done} / ${total} 체크됨 · 항목 × 멤버 기준</div>
+        <div class="text-xs muted text-slate-400 mt-2">${done} / ${total} 체크됨</div>
       </section>
 
-      <!-- 안내 -->
       <div class="text-xs muted text-slate-400">
-        ${me ? `<b style="color:${me.color}">${escapeHtml(me.name)}</b> 님으로 체크 중 · 상단 아바타로 멤버 전환` : ''}
+        ${me ? `<b style="color:${me.color}">${escapeHtml(me.name)}</b> 님으로 체크 중` : '상단 아바타로 본인을 선택하세요'}
       </div>
 
-      <!-- 준비물 목록 -->
       <section class="space-y-2">
-        ${state.prepItems.length === 0
-          ? emptyHint('준비물을 추가해 보세요. 기본 템플릿도 자동 제공돼요 🎒')
-          : state.prepItems.map(it => renderPrepItem(it)).join('')}
+        ${shared.prepItems.length === 0
+          ? emptyHint('준비물을 추가해 보세요 🎒')
+          : shared.prepItems.map(it => renderPrepItem(it)).join('')}
       </section>
 
-      <!-- 항목 추가 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-3 flex gap-2">
         <input id="inpNewPrep" placeholder="새 준비물 (예: 우산)"
           class="flex-1 bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent" />
         <button data-act="addPrep" class="px-4 rounded-lg bg-accent text-navy-900 font-semibold">추가</button>
       </section>
 
-      <!-- 기본 템플릿 복원 -->
       <div class="text-center">
         <button data-act="restorePrep" class="text-xs muted text-slate-500 underline">기본 템플릿 다시 불러오기</button>
       </div>
@@ -368,17 +540,16 @@ function viewPrep() {
   `;
 }
 
-// 준비물 한 줄 렌더 — 활성 멤버 체크박스 + 다른 멤버 색상 점들
 function renderPrepItem(it) {
-  const me = state.activeMemberId;
-  const meChecked = !!it.checks[me];
-  const dots = state.members
+  const me = localState.activeMemberId;
+  const meChecked = me ? !!it.checks[me] : false;
+  const dots = shared.members
     .filter(m => it.checks[m.id])
     .map(m => `<span class="w-2.5 h-2.5 rounded-full inline-block" style="background:${m.color}" title="${escapeAttr(m.name)}"></span>`)
     .join('');
   return `
     <div class="surface-2 bg-navy-800 rounded-xl p-3 flex items-center gap-3">
-      <input type="checkbox" class="chk" data-act="togglePrep" data-id="${it.id}" ${meChecked ? 'checked' : ''} />
+      <input type="checkbox" class="chk" data-act="togglePrep" data-id="${it.id}" ${meChecked ? 'checked' : ''} ${me ? '' : 'disabled'} />
       <div class="flex-1 min-w-0">
         <div class="font-medium truncate">${escapeHtml(it.name)}</div>
         <div class="flex gap-1 mt-1 items-center min-h-[10px]">${dots || '<span class="text-xs muted text-slate-500">아직 아무도 체크 안 함</span>'}</div>
@@ -392,21 +563,17 @@ function renderPrepItem(it) {
    뷰: 정산
    ============================================================ */
 function viewSplit() {
-  if (state.members.length === 0) {
-    return emptyHint('먼저 모임 탭에서 멤버를 추가해 주세요 👥');
-  }
+  if (shared.members.length === 0) return emptyHint('먼저 모임 탭에서 멤버를 추가해 주세요 👥');
 
-  const balances = computeBalances();    // {memberId: 정수엔 잔액}
-  const transfers = settleGreedy(balances); // [{from, to, amount}]
+  const balances = computeBalances();
+  const transfers = settleGreedy(balances);
 
   return `
     <div class="space-y-4">
-
-      <!-- 잔액 요약 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-4">
         <div class="text-sm font-semibold text-accent mb-3">멤버별 잔액</div>
         <div class="space-y-2">
-          ${state.members.map(m => {
+          ${shared.members.map(m => {
             const bal = balances[m.id] || 0;
             const cls = bal > 0 ? 'text-emerald-300' : bal < 0 ? 'text-rose-300' : 'text-slate-400';
             const label = bal > 0 ? `+¥${fmt(bal)} 받을 돈` : bal < 0 ? `-¥${fmt(Math.abs(bal))} 낼 돈` : '정산 완료';
@@ -421,14 +588,13 @@ function viewSplit() {
         </div>
       </section>
 
-      <!-- 정산 경로 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-4">
         <div class="text-sm font-semibold text-accent mb-3">정산 경로 (최소 거래)</div>
         ${transfers.length === 0
           ? `<div class="text-sm muted text-slate-400 text-center py-3">모든 멤버가 정산 완료 상태예요 🎉</div>`
           : `<div class="space-y-2">${transfers.map(t => {
-              const from = state.members.find(m => m.id === t.from);
-              const to   = state.members.find(m => m.id === t.to);
+              const from = shared.members.find(m => m.id === t.from);
+              const to   = shared.members.find(m => m.id === t.to);
               return `
                 <div class="bg-navy-700 surface rounded-lg p-3 flex items-center gap-2">
                   <span class="px-2 py-0.5 rounded-md text-xs font-bold" style="background:${from.color};color:#0B1A2E">${escapeHtml(from.name)}</span>
@@ -439,7 +605,6 @@ function viewSplit() {
             }).join('')}</div>`}
       </section>
 
-      <!-- 지출 추가 폼 -->
       <section class="surface-2 bg-navy-800 rounded-2xl p-4 space-y-3">
         <div class="text-sm font-semibold text-accent">지출 추가</div>
 
@@ -451,12 +616,12 @@ function viewSplit() {
 
         <label class="block text-xs muted text-slate-400">결제한 멤버</label>
         <select id="inpExpPayer" class="w-full bg-navy-700 border border-navy-600 border-soft rounded-lg px-3 py-2 outline-none focus:border-accent">
-          ${state.members.map(m => `<option value="${m.id}" ${m.id===state.activeMemberId?'selected':''}>${escapeHtml(m.name)}</option>`).join('')}
+          ${shared.members.map(m => `<option value="${m.id}" ${m.id===localState.activeMemberId?'selected':''}>${escapeHtml(m.name)}</option>`).join('')}
         </select>
 
         <label class="block text-xs muted text-slate-400">나눠 낼 멤버 (기본: 전원)</label>
         <div class="grid grid-cols-2 gap-2">
-          ${state.members.map(m => `
+          ${shared.members.map(m => `
             <label class="flex items-center gap-2 bg-navy-700 surface rounded-lg px-3 py-2 cursor-pointer">
               <input type="checkbox" class="chk exp-split" data-id="${m.id}" checked />
               <span class="w-4 h-4 rounded-full inline-block" style="background:${m.color}"></span>
@@ -467,22 +632,19 @@ function viewSplit() {
         <button data-act="addExpense" class="w-full py-3 rounded-lg bg-accent text-navy-900 font-bold">지출 추가</button>
       </section>
 
-      <!-- 지출 목록 -->
       <section class="space-y-2">
-        <div class="text-sm font-semibold text-accent px-1">지출 내역 (${state.expenses.length}건)</div>
-        ${state.expenses.length === 0
+        <div class="text-sm font-semibold text-accent px-1">지출 내역 (${shared.expenses.length}건)</div>
+        ${shared.expenses.length === 0
           ? emptyHint('첫 지출을 추가해 보세요 💴')
-          : state.expenses.map(renderExpense).join('')}
+          : shared.expenses.map(renderExpense).join('')}
       </section>
-
     </div>
   `;
 }
 
-// 지출 한 건 렌더
 function renderExpense(e) {
-  const payer = state.members.find(m => m.id === e.payerId);
-  const splitNames = e.splitWith.map(id => state.members.find(m => m.id === id)).filter(Boolean);
+  const payer = shared.members.find(m => m.id === e.payerId);
+  const splitNames = e.splitWith.map(id => shared.members.find(m => m.id === id)).filter(Boolean);
   return `
     <div class="surface-2 bg-navy-800 rounded-xl p-3">
       <div class="flex items-start gap-2">
@@ -498,8 +660,7 @@ function renderExpense(e) {
         </div>
         <div class="text-right">
           <div class="font-bold text-accent">¥${fmt(e.amount)}</div>
-          <button data-act="delExpense" data-id="${e.id}"
-            class="text-xs muted text-slate-400 hover:text-red-400 mt-1">삭제</button>
+          <button data-act="delExpense" data-id="${e.id}" class="text-xs muted text-slate-400 hover:text-red-400 mt-1">삭제</button>
         </div>
       </div>
     </div>
@@ -507,61 +668,40 @@ function renderExpense(e) {
 }
 
 /* ============================================================
-   정산 계산 — 정수(엔)로 처리, 1엔 이하는 0으로 간주
+   정산 계산 — 정수(엔) 처리
    ============================================================ */
-
-// 멤버별 잔액 (양수 = 받을 돈, 음수 = 낼 돈)
 function computeBalances() {
   const bal = {};
-  state.members.forEach(m => bal[m.id] = 0);
-
-  state.expenses.forEach(e => {
+  shared.members.forEach(m => bal[m.id] = 0);
+  shared.expenses.forEach(e => {
     const splits = e.splitWith.filter(id => bal.hasOwnProperty(id));
-    if (splits.length === 0) return;
-    if (!bal.hasOwnProperty(e.payerId)) return; // 결제자 삭제된 경우 스킵
-
-    const amount = Math.round(e.amount); // 정수화
+    if (splits.length === 0 || !bal.hasOwnProperty(e.payerId)) return;
+    const amount = Math.round(e.amount);
     const share  = Math.floor(amount / splits.length);
-    const remainder = amount - share * splits.length; // 나머지는 결제자가 흡수 (간단 처리)
-
-    // 결제자는 전액 받음, 분담 멤버는 각자 share씩 빚짐
+    const remainder = amount - share * splits.length;
     bal[e.payerId] += amount;
     splits.forEach(id => bal[id] -= share);
-    // 나머지 분 — 결제자에게서 빼서 균형 맞춤
-    bal[e.payerId] -= remainder;
-    // 나머지를 누군가가 부담해야 하므로, 분담 멤버 중 첫 사람이 떠안음
-    if (remainder > 0 && splits.length > 0) {
-      bal[splits[0]] -= remainder;
-      bal[e.payerId] += remainder;
-    }
+    if (remainder > 0) bal[splits[0]] -= remainder;
   });
-
-  // 1엔 이하 잔액은 0으로 간주
   Object.keys(bal).forEach(id => { if (Math.abs(bal[id]) < 1) bal[id] = 0; });
   return bal;
 }
 
-// 그리디 정산: 매번 최대 채권자 ↔ 최대 채무자 매칭
 function settleGreedy(balancesIn) {
-  // 작업용 복사본 (음수=빚, 양수=받을 돈)
-  const arr = state.members
+  const arr = shared.members
     .map(m => ({ id: m.id, bal: Math.round(balancesIn[m.id] || 0) }))
     .filter(x => x.bal !== 0);
-
   const transfers = [];
-  let guard = 0; // 무한루프 방지
+  let guard = 0;
   while (arr.length > 0 && guard++ < 1000) {
     arr.sort((a,b) => b.bal - a.bal);
-    const creditor = arr[0];                  // 가장 많이 받을 사람
-    const debtor   = arr[arr.length - 1];     // 가장 많이 낼 사람
+    const creditor = arr[0];
+    const debtor   = arr[arr.length - 1];
     if (creditor.bal <= 0 || debtor.bal >= 0) break;
-
     const amt = Math.min(creditor.bal, -debtor.bal);
     transfers.push({ from: debtor.id, to: creditor.id, amount: amt });
     creditor.bal -= amt;
     debtor.bal   += amt;
-
-    // 0 된 사람 제거
     if (creditor.bal === 0) arr.shift();
     if (debtor.bal === 0) arr.pop();
   }
@@ -569,31 +709,26 @@ function settleGreedy(balancesIn) {
 }
 
 /* ============================================================
-   액션 핸들러 — data-act 속성으로 위임
+   액션 핸들러
    ============================================================ */
-
 function bindMain() {
-  // 모임 탭 입력 변경
+  // 모임 탭 입력 — input은 즉시 로컬 반영, 디바운스로 쓰기
   ['inpTripName','inpCity','inpStart','inpEnd'].forEach(id => {
     const el = document.getElementById(id);
     if (!el) return;
-    el.addEventListener('change', () => {
-      if (id === 'inpTripName') state.tripName = el.value.trim();
-      if (id === 'inpCity')     state.city = el.value;
-      if (id === 'inpStart')    state.startDate = el.value;
-      if (id === 'inpEnd')      state.endDate = el.value;
-      save(); render();
-    });
-    if (id === 'inpTripName') {
-      el.addEventListener('input', () => {
-        state.tripName = el.value;
-        document.getElementById('hdrTitle').textContent = state.tripName || '모임을 만들어 주세요';
-      });
-      el.addEventListener('blur', () => { save(); });
-    }
+    const handler = () => {
+      if (id === 'inpTripName') shared.tripName = el.value;
+      if (id === 'inpCity')     shared.city = el.value;
+      if (id === 'inpStart')    shared.startDate = el.value;
+      if (id === 'inpEnd')      shared.endDate = el.value;
+      // 헤더 제목만 즉시 갱신 (전체 리렌더 X — 입력 포커스 유지)
+      if (id === 'inpTripName') document.getElementById('hdrTitle').textContent = shared.tripName || '모임을 만들어 주세요';
+      scheduleWrite();
+    };
+    el.addEventListener('input', handler);
+    el.addEventListener('change', handler);
   });
 
-  // 위임 처리
   document.getElementById('main').addEventListener('click', onAction);
 }
 
@@ -603,166 +738,178 @@ function onAction(e) {
   const act = btn.dataset.act;
   const id  = btn.dataset.id;
 
-  // 멤버 추가
   if (act === 'addMember') {
     const inp = document.getElementById('inpNewMember');
     const name = (inp.value || '').trim();
     if (!name) return;
-    if (state.members.length >= 12) { alert('너무 많아요. 최대 12명까지만 추천해요.'); return; }
-    const used = new Set(state.members.map(m => m.color));
-    const color = PALETTE.find(c => !used.has(c)) || PALETTE[state.members.length % PALETTE.length];
+    if (shared.members.length >= 12) { toast('최대 12명까지만 추천해요'); return; }
+    const used = new Set(shared.members.map(m => m.color));
+    const color = PALETTE.find(c => !used.has(c)) || PALETTE[shared.members.length % PALETTE.length];
     const m = { id: uid(), name, color };
-    state.members.push(m);
-    if (!state.activeMemberId) state.activeMemberId = m.id;
+    shared.members.push(m);
+    if (!localState.activeMemberId) { localState.activeMemberId = m.id; saveLocal(); }
     inp.value = '';
-    save(); render();
+    commitShared();
     return;
   }
 
-  // 멤버 삭제 — 관련 데이터도 정리
   if (act === 'delMember') {
     if (!confirm('이 멤버를 삭제할까요? 체크/지출 기록도 정리됩니다.')) return;
-    state.members = state.members.filter(m => m.id !== id);
-    state.prepItems.forEach(it => { delete it.checks[id]; });
-    // 결제자가 사라진 지출은 삭제, 분담 목록에서도 제거
-    state.expenses = state.expenses.filter(e => e.payerId !== id);
-    state.expenses.forEach(e => { e.splitWith = e.splitWith.filter(x => x !== id); });
-    if (state.activeMemberId === id) {
-      state.activeMemberId = state.members[0]?.id || null;
+    shared.members = shared.members.filter(m => m.id !== id);
+    shared.prepItems.forEach(it => { delete it.checks[id]; });
+    shared.expenses = shared.expenses.filter(e => e.payerId !== id);
+    shared.expenses.forEach(e => { e.splitWith = e.splitWith.filter(x => x !== id); });
+    if (localState.activeMemberId === id) {
+      localState.activeMemberId = shared.members[0]?.id || null;
+      saveLocal();
     }
-    save(); render();
+    commitShared();
     return;
   }
 
-  // 활성 멤버 전환
   if (act === 'setActive') {
-    state.activeMemberId = id;
-    save(); render();
+    localState.activeMemberId = id;
+    saveLocal();
+    render();
     return;
   }
 
-  // 준비물 추가
   if (act === 'addPrep') {
     const inp = document.getElementById('inpNewPrep');
     const name = (inp.value || '').trim();
     if (!name) return;
-    state.prepItems.push({ id: uid(), name, checks: {} });
+    shared.prepItems.push({ id: uid(), name, checks: {} });
     inp.value = '';
-    save(); render();
+    commitShared();
     return;
   }
 
-  // 준비물 체크 토글 (활성 멤버 기준)
   if (act === 'togglePrep') {
-    const it = state.prepItems.find(x => x.id === id);
-    if (!it || !state.activeMemberId) return;
-    if (it.checks[state.activeMemberId]) delete it.checks[state.activeMemberId];
-    else it.checks[state.activeMemberId] = true;
-    save(); render();
+    const it = shared.prepItems.find(x => x.id === id);
+    if (!it || !localState.activeMemberId) return;
+    if (it.checks[localState.activeMemberId]) delete it.checks[localState.activeMemberId];
+    else it.checks[localState.activeMemberId] = true;
+    commitShared();
     return;
   }
 
-  // 준비물 삭제
   if (act === 'delPrep') {
-    state.prepItems = state.prepItems.filter(x => x.id !== id);
-    save(); render();
+    shared.prepItems = shared.prepItems.filter(x => x.id !== id);
+    commitShared();
     return;
   }
 
-  // 기본 템플릿 복원
   if (act === 'restorePrep') {
-    const existing = new Set(state.prepItems.map(it => it.name));
+    const existing = new Set(shared.prepItems.map(it => it.name));
     DEFAULT_PREP.forEach(name => {
-      if (!existing.has(name)) state.prepItems.push({ id: uid(), name, checks: {} });
+      if (!existing.has(name)) shared.prepItems.push({ id: uid(), name, checks: {} });
     });
-    save(); render();
+    commitShared();
     return;
   }
 
-  // 지출 추가
   if (act === 'addExpense') {
     const title = document.getElementById('inpExpTitle').value.trim();
     const amount = parseInt(document.getElementById('inpExpAmount').value, 10);
     const payerId = document.getElementById('inpExpPayer').value;
     const splitWith = Array.from(document.querySelectorAll('.exp-split:checked')).map(c => c.dataset.id);
-
-    if (!title) { alert('항목명을 입력해 주세요'); return; }
-    if (!amount || amount <= 0) { alert('금액을 올바르게 입력해 주세요'); return; }
-    if (splitWith.length === 0) { alert('나눠 낼 멤버를 1명 이상 선택해 주세요'); return; }
-
-    state.expenses.unshift({ id: uid(), title, amount, payerId, splitWith });
-    save(); render();
+    if (!title) { toast('항목명을 입력해 주세요'); return; }
+    if (!amount || amount <= 0) { toast('금액을 올바르게 입력해 주세요'); return; }
+    if (splitWith.length === 0) { toast('나눠 낼 멤버를 선택해 주세요'); return; }
+    shared.expenses.unshift({ id: uid(), title, amount, payerId, splitWith });
+    commitShared();
     return;
   }
 
-  // 지출 삭제
   if (act === 'delExpense') {
-    state.expenses = state.expenses.filter(e => e.id !== id);
-    save(); render();
+    shared.expenses = shared.expenses.filter(e => e.id !== id);
+    commitShared();
     return;
   }
 
-  // 전체 초기화
-  if (act === 'resetAll') {
-    if (!confirm('정말 모든 데이터를 삭제할까요? (샘플 데이터로 다시 시작)')) return;
-    localStorage.removeItem(STORAGE_KEY);
-    state = sampleState();
-    save(); render();
+  if (act === 'shareCode') { shareCode(); return; }
+
+  if (act === 'leaveTrip') {
+    if (!confirm('이 기기에서 모임을 나갈까요? 데이터는 클라우드에 남고, 다시 코드로 참여할 수 있어요.')) return;
+    leaveTrip();
     return;
   }
 }
 
 /* ============================================================
-   상단 활성 멤버 행 + 탭바 + 테마 토글 — 외부 핸들러
+   상단 행 + 탭바 + 테마
    ============================================================ */
-
 document.getElementById('activeMemberRow').addEventListener('click', (e) => {
   const btn = e.target.closest('[data-act="setActive"]');
   if (!btn) return;
-  state.activeMemberId = btn.dataset.id;
-  save(); render();
+  localState.activeMemberId = btn.dataset.id;
+  saveLocal(); render();
 });
 
 document.querySelectorAll('.tab-btn').forEach(b => {
   b.addEventListener('click', () => {
-    state.activeTab = b.dataset.tab;
-    save(); render();
+    localState.activeTab = b.dataset.tab;
+    saveLocal(); render();
   });
 });
 
 document.getElementById('themeToggle').addEventListener('click', () => {
-  state.theme = state.theme === 'dark' ? 'light' : 'dark';
-  applyTheme();
-  save();
+  localState.theme = localState.theme === 'dark' ? 'light' : 'dark';
+  applyTheme(); saveLocal();
 });
 
-function applyTheme() {
-  document.body.classList.toggle('light', state.theme === 'light');
-}
+function applyTheme() { document.body.classList.toggle('light', localState.theme === 'light'); }
 
 /* ============================================================
-   유틸
+   유틸 + 토스트 + 코드 공유
    ============================================================ */
-
 function fmt(n) { return Number(n).toLocaleString('ko-KR'); }
-
 function escapeHtml(s) {
   return String(s ?? '').replace(/[&<>"']/g, c => ({
     '&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'
   }[c]));
 }
 function escapeAttr(s) { return escapeHtml(s); }
-
-// 빈 상태 안내 문구
 function emptyHint(text) {
   return `<div class="surface-2 bg-navy-800 rounded-xl p-6 text-center text-sm muted text-slate-400">${escapeHtml(text)}</div>`;
 }
 
+function toast(msg) {
+  document.querySelectorAll('.toast').forEach(t => t.remove());
+  const t = document.createElement('div');
+  t.className = 'toast';
+  t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2200);
+}
+
+async function shareCode() {
+  if (!localState.tripCode) return;
+  const url = `${location.origin}${location.pathname}?code=${localState.tripCode}`;
+  try {
+    await navigator.clipboard.writeText(url);
+    toast('초대 링크 복사됨!');
+  } catch {
+    // 클립보드 권한 없을 때 fallback
+    prompt('복사하세요:', url);
+  }
+}
+
 /* ============================================================
-   초기 부팅
+   초기 부팅 — URL ?code= 우선, 없으면 저장된 코드 사용
    ============================================================ */
 applyTheme();
-render();
+
+(async function boot() {
+  const urlCode = new URLSearchParams(location.search).get('code');
+  const codeToUse = urlCode || localState.tripCode;
+  if (codeToUse) {
+    await joinTrip(codeToUse);
+    if (urlCode && history.replaceState) history.replaceState({}, '', location.pathname);
+  } else {
+    render();
+  }
+})();
 </script>
 
 </body>
